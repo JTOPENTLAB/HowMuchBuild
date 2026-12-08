@@ -6,7 +6,8 @@ import { useState } from "react"
 const NAV = [
   { href: "/estimate", label: "Cost estimator" },
   { href: "/check-quote", label: "Check a quote" },
-  { href: "/prices", label: "Material prices" },
+  { href: "/prices", label: "Live prices" },
+  { href: "/prices/report", label: "Report a price" },
 ]
 
 export function Header() {

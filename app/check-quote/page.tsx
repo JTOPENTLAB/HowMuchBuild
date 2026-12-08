@@ -1,6 +1,7 @@
 "use client"
 import { useEffect, useMemo, useState } from "react"
 import { CITIES, City, MATERIALS, MaterialKey, PRICES_AS_OF, byKey, naira, nairaShort, rangeFor } from "@/lib/prices"
+import { Live, liveRanges, toRange } from "@/lib/market"
 
 type Row = { id: number; key: MaterialKey; qty: string; price: string }
 type Verdict = "high" | "fair" | "low" | "empty"
@@ -30,6 +31,13 @@ const BADGE: Record<Exclude<Verdict, "empty">, { text: string; cls: string }> = 
 export default function CheckQuotePage() {
   const [city, setCity] = useState<City>("Lagos")
   const [rows, setRows] = useState<Row[]>(START)
+  const [live, setLive] = useState<Partial<Record<MaterialKey, Live>>>({})
+
+  useEffect(() => {
+    let on = true
+    liveRanges(city).then(l => on && setLive(l)).catch(() => on && setLive({}))
+    return () => { on = false }
+  }, [city])
 
   useEffect(() => {
     const c = new URLSearchParams(window.location.search).get("city") as City
@@ -37,12 +45,13 @@ export default function CheckQuotePage() {
   }, [])
 
   const results = useMemo(() => rows.map(r => {
-    const range = rangeFor(r.key, city)
+    const lv = live[r.key]
+    const range: [number, number] = lv ? toRange(lv) : rangeFor(r.key, city)
     const price = num(r.price), qty = num(r.qty) || 1
     const v = judge(price, range)
     const over = v === "high" ? (price - range[1]) * qty : 0
-    return { ...r, range, priceN: price, qtyN: qty, v, over }
-  }), [rows, city])
+    return { ...r, range, lv, priceN: price, qtyN: qty, v, over }
+  }), [rows, city, live])
 
   const totalOver = results.reduce((s, r) => s + r.over, 0)
   const checked = results.filter(r => r.v !== "empty")
@@ -97,7 +106,7 @@ export default function CheckQuotePage() {
                   <button onClick={() => remove(r.id)} className="btn-ghost !px-3 !py-2.5 text-sm" aria-label="Remove line">Remove</button>
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                  <span className="text-ink-600">Market: <b className="text-ink-900">{naira(r.range[0])} – {naira(r.range[1])}</b> per {m.unit}</span>
+                  <span className="text-ink-600">{r.lv ? `Reported in ${city} markets` : "Market"}: <b className="text-ink-900">{naira(r.range[0])} – {naira(r.range[1])}</b> per {m.unit}{r.lv && <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-700">Live · median {naira(r.lv.median)}</span>}</span>
                   {r.v !== "empty" && <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${BADGE[r.v].cls}`}>{BADGE[r.v].text}</span>}
                   {r.v === "high" && <span className="font-semibold text-red-700">Up to {naira(r.over)} too much{num(r.qty) ? "" : " per " + m.unit}</span>}
                 </div>

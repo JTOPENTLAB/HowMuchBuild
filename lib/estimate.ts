@@ -33,15 +33,19 @@ export type Line = {
   note?: string
   materialKey?: MaterialKey
   kind: "material" | "labour" | "works" | "contingency"
+  live?: boolean
 }
 
 export type EstimateInput = { area: number; floors: 1 | 2; city: City; finish: Finish; scope: Scope }
+
+// Reported market prices that replace the survey range for a material.
+export type Overrides = Partial<Record<MaterialKey, [number, number]>>
 
 export type Estimate = { lines: Line[]; low: number; high: number; mid: number; perM2: number; input: EstimateInput }
 
 const ceil = (n: number, step = 1) => Math.ceil(n / step) * step
 
-export function estimate(input: EstimateInput): Estimate {
+export function estimate(input: EstimateInput, overrides: Overrides = {}): Estimate {
   const { area, floors, city, finish, scope } = input
   const A = Math.max(30, area)
   const footprint = A / floors
@@ -49,8 +53,8 @@ export function estimate(input: EstimateInput): Estimate {
   const lines: Line[] = []
 
   const mat = (key: MaterialKey, label: string, qty: number, unit: string, note?: string) => {
-    const [lo, hi] = rangeFor(key, city)
-    lines.push({ key, label, qty, unit, low: qty * lo, high: qty * hi, note, materialKey: key, kind: "material" })
+    const [lo, hi] = overrides[key] ?? rangeFor(key, city)
+    lines.push({ key, label, qty, unit, low: qty * lo, high: qty * hi, note, materialKey: key, kind: "material", live: !!overrides[key] })
   }
 
   const blocks = ceil(A * (floors === 1 ? 25 : 22), 50)

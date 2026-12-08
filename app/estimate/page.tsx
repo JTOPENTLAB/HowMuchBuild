@@ -2,7 +2,8 @@
 import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
 import { CITIES, City, PRICES_AS_OF, naira, nairaShort } from "@/lib/prices"
-import { Finish, PRESETS, STAGES, Scope, estimate } from "@/lib/estimate"
+import { Finish, Overrides, PRESETS, STAGES, Scope, estimate } from "@/lib/estimate"
+import { liveRanges, toRange } from "@/lib/market"
 
 const FINISHES: { id: Finish; label: string; hint: string }[] = [
   { id: "basic", label: "Basic", hint: "Local tiles, flush doors, standard fittings" },
@@ -18,6 +19,16 @@ export default function EstimatePage() {
   const [finish, setFinish] = useState<Finish>("standard")
   const [scope, setScope] = useState<Scope>("full")
   const [copied, setCopied] = useState(false)
+  const [overrides, setOverrides] = useState<Overrides>({})
+
+  // Use prices reported in local markets where we have them.
+  useEffect(() => {
+    let on = true
+    liveRanges(city)
+      .then(l => { if (on) setOverrides(Object.fromEntries(Object.entries(l).map(([k, v]) => [k, toRange(v!)]))) })
+      .catch(() => on && setOverrides({}))
+    return () => { on = false }
+  }, [city])
 
   // Load a shared estimate from the URL.
   useEffect(() => {
@@ -29,7 +40,8 @@ export default function EstimatePage() {
     if (p.get("scope") === "carcass") setScope("carcass")
   }, [])
 
-  const e = useMemo(() => estimate({ area, floors, city, finish, scope }), [area, floors, city, finish, scope])
+  const e = useMemo(() => estimate({ area, floors, city, finish, scope }, overrides), [area, floors, city, finish, scope, overrides])
+  const liveCount = e.lines.filter(l => l.live).length
   const shareUrl = typeof window !== "undefined"
     ? `${window.location.origin}/estimate?area=${area}&floors=${floors}&city=${encodeURIComponent(city)}&finish=${finish}&scope=${scope}`
     : ""
@@ -131,7 +143,7 @@ export default function EstimatePage() {
 
             <div className="p-6 md:p-8">
               <h2 className="text-lg font-bold">Bill of materials and costs</h2>
-              <p className="text-sm text-ink-600">Quantities are typical for this size of building. Prices are market ranges as of {PRICES_AS_OF}.</p>
+              <p className="text-sm text-ink-600">Quantities are typical for this size of building. {liveCount > 0 ? <>Items marked <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-700">Live</span> use prices recently reported in {city} markets; the rest use market survey ranges as of {PRICES_AS_OF}.</> : <>Prices are market survey ranges as of {PRICES_AS_OF}.</>}</p>
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full min-w-[560px] text-sm">
                   <thead>
@@ -145,7 +157,7 @@ export default function EstimatePage() {
                     {e.lines.map(l => (
                       <tr key={l.key} className={`border-b border-ink-100 align-top ${l.kind !== "material" ? "bg-ink-50" : ""}`}>
                         <td className="py-3 pr-3">
-                          <div className="font-medium">{l.label}</div>
+                          <div className="font-medium">{l.label}{l.live && <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-700">Live</span>}</div>
                           {l.note && <div className="text-xs text-ink-500">{l.note}</div>}
                         </td>
                         <td className="py-3 text-right whitespace-nowrap text-ink-700">{l.unit === "lot" ? "—" : `${l.qty.toLocaleString()} ${l.unit}`}</td>
